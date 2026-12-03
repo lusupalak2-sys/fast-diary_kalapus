@@ -237,7 +237,7 @@ all(){
 },
 set(){
   const row=o=>`<div class="card row" style="--ch:${hue(o.id)}"><span class="g wrap">${esc(o.name)}</span><button data-a="edcat" data-id="${esc(o.id)}">แก้ไข</button><button class="d" data-a="rmcat" data-id="${esc(o.id)}">ลบ</button></div>`;
-  return `<h2>สำรองข้อมูล</h2><div class="row"><button class="p" data-a="csv">ส่งออกไฟล์ (.csv)</button><button data-a="json">ส่งออก .json</button></div><p class="mut">ไฟล์ .csv อัปโหลดขึ้น Google ไดรฟ์แล้วเปิดด้วย Google ชีตได้ และนำกลับเข้ามาที่นี่ได้ทั้งรายการ เป้าหมาย หมวด และรายการติดตาม</p><label for="imp">นำเข้าไฟล์ .csv หรือ .json</label><input id="imp" type="file" accept=".csv,.json,text/csv,application/json">
+  return `<h2>สำรองข้อมูล</h2><div class="row"><button class="p g" data-a="xlsx">ส่งออก Excel / Google ชีต (.xlsx)</button></div><p class="mut">อัปโหลดขึ้น Google ไดรฟ์แล้วเปิดด้วย Google ชีตเพื่อแก้ไขได้ แล้วดาวน์โหลดเป็น .xlsx กลับมานำเข้าที่นี่ ข้อมูลในแอปจะตรงตามไฟล์ที่นำเข้า ชื่อไฟล์และชีต "อ่านก่อน" ระบุวันเวลาที่ส่งออก ส่วนวันที่ทุกช่องเป็น ค.ศ. แบบ ปปปป-ดด-วว</p><label for="imp">นำเข้าไฟล์ .xlsx</label><input id="imp" type="file" accept=".xlsx,.csv,.json">
   <h2>รายการติดตามเดิม</h2><button data-a="migfu">สร้างบันทึกและเป้าหมายจากรายการติดตามที่ยังค้างอยู่</button><h2>หมวดหมู่</h2><div class="cols">${S.cats.map(row).join('')}</div><button data-a="edcat">+ เพิ่มหมวด</button>`;
 }};
 function results(){
@@ -286,6 +286,146 @@ function editCat(o){
   });
 }
 const CH=['ประเภท','รหัส','วันที่','รายละเอียด','หมวดหมู่','สถานะ','รายการต้องติดตามต่อ','ภายในวันที่','เลื่อนมาแล้ว(ครั้ง)','ติดตามเสร็จ','ต่อจากรหัส','รหัสเป้าหมาย','ช่องเพิ่มเติม','ลบแล้ว','ชนิดเป้า','จำนวนเป้า','อยู่ใต้เป้ารหัส'];
+
+/* ===== XLSX (เขียน/อ่านเองในตัว ไม่ใช้ไลบรารีภายนอก) ===== */
+const XE=v=>String(v??'').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const colL=i=>{let r='';for(i++;i>0;i=Math.floor((i-1)/26))r=String.fromCharCode(65+(i-1)%26)+r;return r};
+const serial=d=>Math.round((Date.UTC(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8,10))-Date.UTC(1899,11,30))/864e5);
+const fromSerial=n=>new Date(Date.UTC(1899,11,30)+Math.floor(n)*864e5).toISOString().slice(0,10);
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc32=b=>{let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0};
+function zipStore(files){
+  const enc=new TextEncoder(),parts=[],cd=[];let off=0;
+  for(const [n,data] of files){
+    const nb=enc.encode(n),crc=crc32(data),lh=new DataView(new ArrayBuffer(30));
+    lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(6,0x0800,true);lh.setUint16(12,0x21,true);lh.setUint32(14,crc,true);lh.setUint32(18,data.length,true);lh.setUint32(22,data.length,true);lh.setUint16(26,nb.length,true);
+    parts.push(new Uint8Array(lh.buffer),nb,data);
+    const ch=new DataView(new ArrayBuffer(46));
+    ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint16(8,0x0800,true);ch.setUint16(14,0x21,true);ch.setUint32(16,crc,true);ch.setUint32(20,data.length,true);ch.setUint32(24,data.length,true);ch.setUint16(28,nb.length,true);ch.setUint32(42,off,true);
+    cd.push(new Uint8Array(ch.buffer),nb);off+=30+nb.length+data.length;
+  }
+  const cl=cd.reduce((a,x)=>a+x.length,0),en=new DataView(new ArrayBuffer(22));
+  en.setUint32(0,0x06054b50,true);en.setUint16(8,files.length,true);en.setUint16(10,files.length,true);en.setUint32(12,cl,true);en.setUint32(16,off,true);
+  const all=[...parts,...cd,new Uint8Array(en.buffer)],out=new Uint8Array(all.reduce((a,x)=>a+x.length,0));let o=0;for(const x of all){out.set(x,o);o+=x.length}return out;
+}
+async function inflate(raw){return new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())}
+async function unzip(buf){
+  const u=new Uint8Array(buf),dv=new DataView(buf),dec=new TextDecoder(),out={};
+  let e=u.length-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;
+  if(e<0)throw Error('ไม่ใช่ไฟล์ .xlsx');
+  const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);
+  for(let i=0;i<n;i++){
+    const meth=dv.getUint16(p+10,true),csz=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true),name=dec.decode(u.subarray(p+46,p+46+nl));
+    p+=46+nl+xl+cl;
+    if(!/^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|worksheets\/[^/]+\.xml)$/.test(name))continue;
+    const ds=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true),raw=u.subarray(ds,ds+csz);
+    out[name]=dec.decode(meth===0?raw:await inflate(raw));
+  }
+  return out;
+}
+const RNS='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+async function readXlsx(buf){
+  const f=await unzip(buf),X=t=>new DOMParser().parseFromString(t,'application/xml'),tx=el=>[...el.getElementsByTagName('t')].map(t=>t.textContent).join('');
+  if(!f['xl/workbook.xml'])throw Error('ไม่ใช่ไฟล์ .xlsx');
+  const rel={};for(const r of X(f['xl/_rels/workbook.xml.rels']||'<x/>').getElementsByTagName('Relationship'))rel[r.getAttribute('Id')]='xl/'+r.getAttribute('Target').replace(/^\/?(xl\/)?/,'');
+  const sst=f['xl/sharedStrings.xml']?[...X(f['xl/sharedStrings.xml']).getElementsByTagName('si')].map(tx):[],sheets={};
+  for(const sh of X(f['xl/workbook.xml']).getElementsByTagName('sheet')){
+    const path=rel[sh.getAttributeNS(RNS,'id')||sh.getAttribute('r:id')],xml=f[path];if(!xml)continue;
+    const rows=[];let rn=0;
+    for(const r of X(xml).getElementsByTagName('row')){
+      rn=+r.getAttribute('r')||rn+1;const row=rows[rn-1]=[];
+      for(const c of r.getElementsByTagName('c')){
+        const m=(c.getAttribute('r')||'').match(/^([A-Z]+)/);if(!m)continue;
+        const ci=[...m[1]].reduce((a,ch)=>a*26+ch.charCodeAt(0)-64,0)-1,t=c.getAttribute('t'),vEl=c.getElementsByTagName('v')[0],v=vEl?vEl.textContent:null;
+        row[ci]=t==='s'?sst[+v]:t==='inlineStr'?tx(c):t==='str'?v:t==='b'?(v==='1'?'TRUE':'FALSE'):t==='e'||v==null||v===''?undefined:Number(v);
+      }
+    }
+    sheets[sh.getAttribute('name')]=[...rows].map(r=>r||[]);
+  }
+  return sheets;
+}
+function sheetXML(rows,o){
+  const hn=o.hdrN??rows[0].length;
+  const body=rows.map((r,ri)=>`<row r="${ri+1}">`+r.map((v,ci)=>{
+    if(v==null||v==='')return '';const ref=colL(ci)+(ri+1);
+    if(ri===0&&o.header!==false)return `<c r="${ref}" s="${ci<hn?1:4}" t="inlineStr"><is><t>${XE(v)}</t></is></c>`;
+    if(v&&v.d)return `<c r="${ref}" s="2"><v>${serial(v.d)}</v></c>`;
+    if(v&&v.s)return `<c r="${ref}" s="${v.s}" t="inlineStr"><is><t xml:space="preserve">${XE(v.t)}</t></is></c>`;
+    if(typeof v==='number')return `<c r="${ref}"><v>${v}</v></c>`;
+    return `<c r="${ref}"${o.wrap?.includes(ci)?' s="3"':''} t="inlineStr"><is><t xml:space="preserve">${XE(v)}</t></is></c>`;
+  }).join('')+'</row>').join('');
+  const n=rows[0].length,dv=(o.dv||[]).filter(x=>x[1].length<250);
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0">'+(o.freeze?'<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>':'')+'</sheetView></sheetViews><cols>'+(o.widths||[]).map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')+'</cols><sheetData>'+body+'</sheetData>'+(o.filter?`<autoFilter ref="A1:${colL(n-1)}${rows.length}"/>`:'')+(dv.length?`<dataValidations count="${dv.length}">`+dv.map(([sq,l])=>`<dataValidation type="list" allowBlank="1" showErrorMessage="0" sqref="${sq}"><formula1>"${XE(l)}"</formula1></dataValidation>`).join('')+'</dataValidations>':'')+'</worksheet>';
+}
+const EH=['วันที่บันทึก','วัน','สถานะ','หมวดหมู่','รายละเอียด','ต้องติดตามต่อ','กำหนดติดตาม','ติดตามเสร็จ','ข้อมูลเพิ่มเติม (JSON)','รหัส','ต่อจากรหัส','รหัสเป้าหมาย','รหัสบันทึกติดตาม','รหัสเป้าติดตาม','สร้างอัตโนมัติ','เลื่อนมาแล้ว (ครั้ง)'];
+const GHd=['ชนิด','เริ่มช่วงวันที่','ช่วงเวลา','เป้าหมาย','สถานะ','จำนวนเป้า','รหัส','อยู่ใต้เป้ารหัส','รหัสบันทึกที่เชื่อม'];
+const CHd=['หมวดหมู่','รหัส'];
+function toXLSX(){
+  const es=live('entries').filter(e=>!e.moved).sort((a,b)=>a.date.localeCompare(b.date)||(a.at||0)-(b.at||0)),gl=live('goals').sort((a,b)=>'wmy'.indexOf(a.type)-'wmy'.indexOf(b.type)||a.period.localeCompare(b.period));
+  const now=new Date(),stamp=now.toLocaleString('th-TH',{dateStyle:'long',timeStyle:'short'})+' ('+today()+' '+String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0')+')';
+  const T=t=>({s:5,t}),B=t=>({s:6,t});
+  const readme=[[T('บันทึกรายวัน — ไฟล์ส่งออก')],[B('ส่งออกเมื่อ'),stamp],[B('จำนวนข้อมูล'),`${es.length} บันทึก · ${gl.length} เป้าหมาย · ${S.cats.length} หมวดหมู่`],[],
+    [T('วิธีอ่านวันที่')],[B('รูปแบบ'),'ทุกคอลัมน์วันที่เป็นปี ค.ศ. เรียง ปปปป-ดด-วว เช่น 2026-12-04 คือ 4 ธ.ค. 2569'],
+    [B('วันที่บันทึก'),'วันที่ของรายการนั้น (วันที่เกิดเรื่อง/วันที่ต้องทำ)'],[B('กำหนดติดตาม'),'วันที่ต้องกลับมาติดตามรายการนี้ — ระบบสร้างบันทึกในวันนั้นและเป้าหมายให้เอง'],
+    [B('เริ่มช่วงวันที่'),'ในชีตเป้าหมาย: วันจันทร์ของสัปดาห์ / วันที่ 1 ของเดือน / 1 ม.ค. ของปี'],[],
+    [T('การแก้ไขใน Google ชีต แล้วนำกลับเข้าแอป')],[B('1'),'อัปโหลดไฟล์ขึ้น Google ไดรฟ์ เปิดด้วย Google ชีต แล้วแก้ไขได้เลย'],
+    [B('2'),'เพิ่มรายการใหม่: เพิ่มแถวใหม่ กรอกวันที่ สถานะ รายละเอียด (เว้นคอลัมน์สีเทาไว้)'],[B('3'),'ลบรายการ: ลบทั้งแถว (มีผลเมื่อเลือก "ให้ตรงกับไฟล์" ตอนนำเข้า)'],
+    [B('4'),'ห้ามแก้คอลัมน์สีเทา (รหัส…) เพราะใช้จับคู่รายการเดิม'],[B('5'),'ดาวน์โหลดกลับเป็น Microsoft Excel (.xlsx) แล้วนำเข้าที่ ⚙ ตั้งค่า']];
+  const ent=[EH,...es.map(e=>[{d:e.date},D(e.date,{weekday:'long'}),ST[e.status]||'',e.cat?catName(e.cat):'',e.text||'',e.fu||'',e.due?{d:e.due}:'',e.fudone?'ใช่':'',Object.keys(e.fields||{}).length?JSON.stringify(e.fields):'',e.id,e.ref||'',e.goal||'',e.fuid||'',e.fugoal||'',e.auto?'ใช่':'',e.snz||''])];
+  const gol=[GHd,...gl.map(g=>[PT[g.type],{d:g.type==='w'?g.period:g.type==='m'?g.period+'-01':g.period+'-01-01'},pl(g.type,g.period),g.title||'',ST[g.status||'todo']||'',g.target||'',g.id,g.parent||'',g.entry||''])];
+  const cat=[CHd,...S.cats.map(c=>[c.name,c.id])];
+  const stL=Object.values(ST).join(','),cL=S.cats.map(c=>c.name).join(',');
+  const W=[
+    ['อ่านก่อน',sheetXML(readme,{header:false,widths:[22,90]})],
+    ['บันทึก',sheetXML(ent,{hdrN:9,freeze:1,filter:1,widths:[14,13,10,14,52,30,14,11,24,16,16,16,16,16,12,12],wrap:[4,5],dv:[['C2:C3000',stL],['D2:D3000',cL],['H2:H3000','ใช่']]})],
+    ['เป้าหมาย',sheetXML(gol,{hdrN:6,freeze:1,filter:1,widths:[13,15,24,46,10,10,16,16,16],wrap:[3],dv:[['A2:A1000',Object.values(PT).join(',')],['E2:E1000',stL]]})],
+    ['หมวดหมู่',sheetXML(cat,{hdrN:1,freeze:1,widths:[26,18]})]];
+  const enc=new TextEncoder(),F=(n,t)=>[n,enc.encode(t)],H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const styles=H+'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy\\-mm\\-dd"/></numFmts><fonts count="3"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><name val="Arial"/></font><font><b/><sz val="14"/><name val="Arial"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9E6FA"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE3E3E3"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"><alignment horizontal="left"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  return zipStore([
+    F('[Content_Types].xml',H+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+W.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')+'</Types>'),
+    F('_rels/.rels',H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'),
+    F('xl/workbook.xml',H+'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView activeTab="1"/></bookViews><sheets>'+W.map(([n],i)=>`<sheet name="${XE(n)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')+'</sheets></workbook>'),
+    F('xl/_rels/workbook.xml.rels',H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+W.map((_,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')+`<Relationship Id="rId${W.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`),
+    F('xl/styles.xml',styles),
+    ...W.map(([,x],i)=>F(`xl/worksheets/sheet${i+1}.xml`,x))]);
+}
+async function xlsxToData(buf){
+  const sh=await readXlsx(buf);
+  const tbl=n=>{const r=sh[n];if(!r||!r.length)return null;const h=(r[0]||[]).map(x=>String(x??'').trim()),ix={};h.forEach((x,i)=>{if(x&&!(x in ix))ix[x]=i});return {rows:r.slice(1),g:(row,k)=>row[ix[k]],has:k=>k in ix}};
+  const T=tbl('บันทึก');if(!T||!T.has('วันที่บันทึก'))throw Error('ไม่พบชีต "บันทึก" ที่มีคอลัมน์ "วันที่บันทึก" — ใช้ไฟล์ที่ส่งออกจากแอปนี้');
+  const st=v=>v==null?'':String(v).trim(),dt=v=>typeof v==='number'?fromSerial(v):nd(st(v)),yes=v=>/^(ใช่|yes|true|1|y)$/i.test(st(v));
+  const stI=inv(ST),ptI=inv(PT),cm={},cats=[],entries={},goals={};let skipped=0;
+  S.cats.forEach(c=>cm[c.name]=c.id);
+  const C=tbl('หมวดหมู่'),hasCats=!!(C&&C.has('หมวดหมู่'));
+  if(hasCats)for(const r of C.rows){const n=st(C.g(r,'หมวดหมู่'));if(!n)continue;let id=st(C.g(r,'รหัส'));if(!/^[\w-]+$/.test(id))id=cm[n]||uid();cm[n]=id;if(!cats.some(c=>c.id===id))cats.push({id,name:n})}
+  const okId=v=>{v=st(v);return /^[\w-]+$/.test(v)?v:''};
+  for(const r of T.rows){
+    const text=st(T.g(r,'รายละเอียด')),date=dt(T.g(r,'วันที่บันทึก'));
+    if(!text&&!date&&!st(T.g(r,'ต้องติดตามต่อ')))continue;
+    if(!text||!validDate(date)){skipped++;continue}
+    let id=okId(T.g(r,'รหัส')),dup=false;if(!id||entries[id]){dup=!!id;id=uid()}
+    const nm=st(T.g(r,'หมวดหมู่'));let cat='';
+    if(nm&&nm!=='ไม่มีหมวด'){cat=cm[nm];if(!cat){cat=uid();cm[nm]=cat;cats.push({id:cat,name:nm})}}
+    const sv=st(T.g(r,'สถานะ')),e={id,date,text,cat,status:stI[sv]||(ST[sv]?sv:'todo'),fields:{},goal:okId(T.g(r,'รหัสเป้าหมาย')),ref:okId(T.g(r,'ต่อจากรหัส')),del:false};
+    const fu=st(T.g(r,'ต้องติดตามต่อ')),due=dt(T.g(r,'กำหนดติดตาม'));
+    if(fu&&validDate(due)){e.fu=fu;e.due=due;e.fudone=yes(T.g(r,'ติดตามเสร็จ'));e.snz=Math.max(0,+T.g(r,'เลื่อนมาแล้ว (ครั้ง)')||0);if(!dup){e.fuid=okId(T.g(r,'รหัสบันทึกติดตาม'));e.fugoal=okId(T.g(r,'รหัสเป้าติดตาม'))}}
+    if(yes(T.g(r,'สร้างอัตโนมัติ'))&&!dup)e.auto=true;
+    try{const o=JSON.parse(st(T.g(r,'ข้อมูลเพิ่มเติม (JSON)'))||'{}');if(o&&typeof o==='object'&&!Array.isArray(o))e.fields=o}catch(x){}
+    entries[id]=e;
+  }
+  const G=tbl('เป้าหมาย');
+  if(G)for(const r of G.rows){
+    const title=st(G.g(r,'เป้าหมาย')),ty=st(G.g(r,'ชนิด')),type=ptI[ty]||(PT[ty]?ty:''),date=dt(G.g(r,'เริ่มช่วงวันที่'));
+    if(!title&&!ty&&!date)continue;
+    if(!title||!PT[type]||!validDate(date)){skipped++;continue}
+    let id=okId(G.g(r,'รหัส'));if(!id||goals[id])id=uid();
+    const sv=st(G.g(r,'สถานะ'));
+    goals[id]={id,type,title,period:pkey(type,date),status:stI[sv]||(ST[sv]?sv:'todo'),target:Math.max(0,+G.g(r,'จำนวนเป้า')||0),parent:okId(G.g(r,'อยู่ใต้เป้ารหัส')),entry:okId(G.g(r,'รหัสบันทึกที่เชื่อม')),del:false};
+  }
+  return {entries,goals,cats,hasCats,skipped,xlsx:true};
+}
+
 function toCSV(){
   const R=[CH],pad=n=>Array(n).fill('');
   Object.values(S.entries).filter(e=>!e.del&&!e.moved).sort((a,b)=>a.date.localeCompare(b.date)).forEach(e=>R.push(['รายการ',e.id,e.date,e.text,catName(e.cat),ST[e.status],e.fu||'',e.due||'',e.snz||'',e.fudone?'ใช่':'',e.ref||'',e.goal||'',Object.keys(e.fields||{}).length?JSON.stringify(e.fields):'','','','','']));
@@ -336,21 +476,38 @@ async function save(filename,data){
   try{
     if(downloads)await downloads.save({filename,data});
     else if(window.claude)return toast('หน้านี้ส่งออกไฟล์ไม่ได้ ลองเปิดในเบราว์เซอร์');
-    else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:/\.csv$/.test(filename)?'text/csv;charset=utf-8':'application/json'}));a.download=filename;a.click()}
+    else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:/\.xlsx$/.test(filename)?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':/\.csv$/.test(filename)?'text/csv;charset=utf-8':'application/json'}));a.download=filename;a.click()}
   }catch(e){if(e.code!=='declined')toast('ส่งออกไม่สำเร็จ ลองอีกครั้ง')}
 }
 async function importFile(file){
   if(!ready)return toast('รอโหลดข้อมูลสักครู่');
   try{
-    const tx=(await file.text()).replace(/^\uFEFF/,''),d=/\.csv$/i.test(file.name)||!/^\s*[\[{]/.test(tx)?csvToData(tx):JSON.parse(tx);if(!d||typeof d.entries!=='object')throw Error('ไม่ใช่ไฟล์สำรองของแอปนี้');
+    let d;
+    if(/\.xlsx$/i.test(file.name))d=await xlsxToData(await file.arrayBuffer());
+    else if(/\.xls$/i.test(file.name))throw Error('ไฟล์ .xls เก่าไม่รองรับ ให้บันทึกเป็น .xlsx');
+    else{const tx=(await file.text()).replace(/^\uFEFF/,'');d=/\.csv$/i.test(file.name)||!/^\s*[\[{]/.test(tx)?csvToData(tx):JSON.parse(tx)}
+    if(!d||typeof d.entries!=='object')throw Error('ไม่ใช่ไฟล์ของแอปนี้');
     const ok=o=>o&&/^[\w-]+$/.test(o.id);
     const es=Object.values(d.entries).filter(e=>ok(e)&&validDate(e.date)&&ST[e.status]&&!e.moved);
     const gs=Object.values(d.goals||{}).filter(g=>ok(g)&&PT[g.type]&&typeof g.period==='string');
-    const cats=[...new Map([...S.cats,...(d.cats||[]).filter(ok)].map(x=>[x.id,x])).values()];
-    modal(`<h2>นำเข้า ${es.filter(e=>!e.del).length} รายการ, ${gs.filter(g=>!g.del).length} เป้าหมาย</h2><p>รายการที่รหัสซ้ำจะถูกแทนด้วยข้อมูลในไฟล์ ข้อมูลอื่นยังอยู่</p>`,()=>{
-      S.cats=cats;
+    const ids=new Set(es.filter(e=>!e.del).map(e=>e.id)),gids=new Set(gs.filter(g=>!g.del).map(g=>g.id));
+    const K=['date','text','cat','status','fu','due'],chg=e=>{const o=S.entries[e.id];return K.some(k=>(o[k]||'')!==(e[k]||''))||!!o.fudone!==!!e.fudone};
+    const nNew=es.filter(e=>!e.del&&!lv(S.entries,e.id)).length,nUpd=es.filter(e=>!e.del&&lv(S.entries,e.id)&&chg(e)).length;
+    const rmE=live('entries').filter(e=>!ids.has(e.id)),rmG=live('goals').filter(g=>!gids.has(g.id));
+    const mergeCats=(base,extra)=>[...new Map([...base,...extra].map(x=>[x.id,x])).values()];
+    modal(`<h2>นำเข้าไฟล์</h2><p class="mut">${esc(file.name)}</p>
+      <p>ในไฟล์มี <b>${ids.size}</b> บันทึก · <b>${gids.size}</b> เป้าหมาย${d.skipped?` <span class="mut">(ข้าม ${d.skipped} แถวที่วันที่/ข้อมูลไม่ครบ)</span>`:''}</p>
+      <p>เพิ่มใหม่ <b>${nNew}</b> · แก้ไข <b>${nUpd}</b></p>
+      <label for="imode">วิธีนำเข้า</label><select id="imode"><option value="replace"${d.xlsx?' selected':''}>ให้ข้อมูลตรงกับไฟล์ (ลบ ${rmE.length} บันทึก ${rmG.length} เป้าหมายที่ไม่อยู่ในไฟล์)</option><option value="merge"${d.xlsx?'':' selected'}>รวมกับข้อมูลเดิม (ไม่ลบอะไร)</option></select>
+      <p class="mut">ควรส่งออกไฟล์สำรองไว้ก่อนนำเข้า</p>`,form=>{
+      const replace=form.querySelector('#imode').value==='replace',now=Date.now();
+      if(replace&&d.hasCats){const used=new Set(es.map(e=>e.cat).filter(Boolean)),fc2=d.cats.filter(ok);S.cats=mergeCats(fc2,S.cats.filter(c=>used.has(c.id)));if(!S.cats.length)S.cats=CATS}
+      else S.cats=mergeCats(S.cats,(d.cats||[]).filter(ok));
       for(const e of es){const o=S.entries[e.id];if(col&&o&&o.date.slice(0,7)!==e.date.slice(0,7))write('m_'+o.date.slice(0,7),{items:{[o.id]:{...o,del:true,moved:true}}})}
-      put([['cfg'],...es.map(e=>['entries',{...e,del:!!e.del,moved:false,at:Date.now()}]),...gs.map(g=>['goals',{...g,del:!!g.del}])]);toast('นำเข้าแล้ว');
+      put([['cfg'],...es.map(e=>['entries',{...e,del:!!e.del,moved:false,at:now}]),...gs.map(g=>['goals',{...g,del:!!g.del}]),
+        ...(replace?[...rmE.map(e=>['entries',{...e,del:true,at:now}]),...rmG.map(g=>['goals',{...g,del:true}])]:[])]);
+      const nf=live('entries').filter(e=>e.fu&&e.due&&!e.fudone&&!e.fuid);nf.forEach(saveEntry);
+      toast('นำเข้าแล้ว'+(nf.length?' · สร้างบันทึกติดตามใหม่ '+nf.length:''));
     });
   }catch(e){toast('นำเข้าไม่ได้: '+e.message)}
 }
@@ -381,7 +538,7 @@ document.addEventListener('click',ev=>{
     if(!b.dataset.sure){b.dataset.sure=1;b.textContent='ยืนยันลบ';return}
     if(!ready)return put([]);S.cats=S.cats.filter(x=>x.id!==id);put([['cfg']]);
   }
-  else if(a==='csv')save(`journal-${today()}.csv`,'\uFEFF'+toCSV());
+  else if(a==='xlsx'){const n=new Date();save(`บันทึกรายวัน_ส่งออก_${today()}_${String(n.getHours()).padStart(2,'0')}${String(n.getMinutes()).padStart(2,'0')}.xlsx`,toXLSX())}
   else if(a==='json')save(`journal-backup-${today()}.json`,JSON.stringify(S,null,1));
 });
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[role=button]')){e.preventDefault();e.target.click()}});
