@@ -1,9 +1,11 @@
 <!doctype html><html lang="th"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>บันทึกรายวัน</title>
+<meta name="color-scheme" content="light dark">
+<script>try{var _t=localStorage.getItem('np-theme');if(_t==='dark'||_t==='light')document.documentElement.dataset.theme=_t}catch(e){}</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600;700&display=swap">
 <style>
-:root{--L:40%;--h:215;--bg:#f1f4f9;--card:#fff;--fg:#16202e;--mut:#586375;--line:#d5dce6;--on:#fff;--ac:hsl(var(--h) 65% var(--L));box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);font-family:"IBM Plex Sans Thai",system-ui,sans-serif}
+:root{color-scheme:light;--L:40%;--h:215;--bg:#f1f4f9;--card:#fff;--fg:#16202e;--mut:#586375;--line:#d5dce6;--on:#fff;--ac:hsl(var(--h) 65% var(--L));box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);font-family:"IBM Plex Sans Thai",system-ui,sans-serif}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--L:70%;--bg:#0f131a;--card:#19202b;--fg:#e8ecf3;--mut:#9aa6b8;--line:#2b3443;--on:#0b1220;color-scheme:dark}}
 :root[data-theme="dark"]{--L:70%;--bg:#0f131a;--card:#19202b;--fg:#e8ecf3;--mut:#9aa6b8;--line:#2b3443;--on:#0b1220;color-scheme:dark}
 *{box-sizing:border-box}html{background:var(--bg);scroll-padding-top:env(safe-area-inset-top,0px)}
@@ -32,8 +34,12 @@ button{cursor:pointer}button.p{background:var(--ac);color:var(--on);border-color
 progress{width:100%;height:8px;accent-color:var(--ac);margin-top:6px}
 .bar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--line);margin-top:6px}.bar i{display:block;background:var(--sc)}
 .lg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;margin-top:8px}.lg span{color:var(--sc)}.lg span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:5px;background:var(--sc);margin-right:5px}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:10px}
 .tile{background:var(--card);border:1px solid var(--line);border-top:5px solid var(--sc,var(--ac));border-radius:12px;padding:10px 14px}.tile b{display:block;font-size:30px;line-height:1.2;color:var(--sc,var(--ac))}
+button.tile{display:block;width:100%;text-align:left;cursor:pointer;color:var(--fg);padding:10px 14px}
+button.tile[aria-pressed="true"]{background:color-mix(in srgb,var(--sc,var(--ac)) 14%,var(--card));box-shadow:0 0 0 2px var(--sc,var(--ac))}
+.tile small{display:block;font-size:12px;color:var(--mut)}
+#theme{min-height:40px;min-width:44px;padding:4px 10px;font-size:18px;line-height:1}
 .two{display:block}@media(min-width:860px){.two{display:grid;grid-template-columns:5fr 6fr;gap:24px;align-items:start}.cols{display:grid;grid-template-columns:1fr 1fr;gap:0 24px}}
 .dt{font-size:19px;font-weight:700;margin:14px 0 8px}
 .strip{display:flex;align-items:flex-end;gap:3px;height:56px}.strip button{flex:1;min-width:0;min-height:0;padding:0;border:0;border-radius:3px 3px 0 0;background:var(--ac);opacity:.85}.strip button.z{background:var(--line)}
@@ -52,7 +58,7 @@ label{display:block;font-size:13px;color:var(--mut);margin-top:12px}
 .flash{animation:fl 1.8s}@keyframes fl{0%,70%{box-shadow:0 0 0 4px var(--ac)}100%{box-shadow:none}}
 @media(prefers-reduced-motion:reduce){.flash{animation:none;outline:3px solid var(--ac)}}
 </style></head><body>
-<header><h1>บันทึกรายวัน</h1><span id="mode" class="mut">กำลังโหลด…</span><button data-tab="set" aria-label="ตั้งค่า" style="min-height:40px;padding:4px 12px">⚙</button></header>
+<header><h1>บันทึกรายวัน</h1><span id="mode" class="mut">กำลังโหลด…</span><button id="theme" type="button" aria-label="สลับโหมดมืด/สว่าง"></button><button data-tab="set" aria-label="ตั้งค่า" style="min-height:40px;padding:4px 12px">⚙</button></header>
 <main id="v"></main><nav id="nav"></nav><dialog id="dlg"></dialog><div id="toast" role="status"></div>
 <script>
 const ST={todo:'ทำอยู่',wait:'รอ',drop:'หยุด',done:'เสร็จ',note:'บันทึก'},SK=['todo','wait','drop','done'];
@@ -73,7 +79,7 @@ const sd=s=>D(s,{day:'numeric',month:'short'}),ml=m=>D(m+'-01',{month:'long',yea
 const pl=(t,p)=>t==='w'?'สัปดาห์เริ่ม '+sd(p):t==='m'?ml(p):'ปี '+(+p+543);
 function pkey(t,s){if(t==='y')return s.slice(0,4);if(t==='m')return s.slice(0,7);const d=new Date(s+'T00:00');d.setDate(d.getDate()-(d.getDay()+6)%7);return iso(d)}
 
-let S={entries:{},goals:{},cats:CATS},tab='day',day=today(),q='',fc='',fm='',fs='',gt='all',focus=null,col=null,ready=false,downloads=null,KM={};
+let S={entries:{},goals:{},cats:CATS},tab='day',day=today(),q='',fc='',fm='',fs='',gt='all',sf='',qst='todo',focus=null,col=null,ready=false,downloads=null,KM={};
 const LS='np-journal-v1';
 function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){toast('บันทึกในเครื่องไม่ได้ ให้ส่งออกไฟล์สำรองไว้')}}
 const queue={};
@@ -204,7 +210,9 @@ day(){
   <div class="row"><button data-a="prev" aria-label="วันก่อน">‹</button><input class="g" style="width:auto" type="date" id="day" value="${day}" aria-label="เลือกวัน"><button data-a="next" aria-label="วันถัดไป">›</button>${day!==today()?'<button data-a="today">วันนี้</button>':''}</div>
   <div class="two"><div><form id="quick" data-day="${day}" style="margin-top:12px">
   <textarea id="qt" rows="2" placeholder="จดอะไรดี… เกิดอะไรขึ้น / งานที่ต้องทำ" aria-label="รายละเอียด"></textarea>
-  <div class="row" style="margin-top:8px"><select id="qc" class="g" aria-label="หมวดหมู่">${opts(S.cats.map(c=>[c.id,c.name]),'')}</select><button class="p" data-k="todo" style="min-width:96px">+ เพิ่ม</button></div>
+  <div class="mut" style="margin-top:8px">สถานะของรายการนี้</div>
+  <div class="seg" id="qst" role="group" aria-label="สถานะ" style="margin-top:4px">${Object.entries(ST).map(([k,l])=>`<button type="button" class="s-${k}" aria-pressed="${k===qst}" data-a="qst" data-s="${k}">${l}</button>`).join('')}</div>
+  <div class="row" style="margin-top:8px"><select id="qc" class="g" aria-label="หมวดหมู่">${opts(S.cats.map(c=>[c.id,c.name]),'')}</select><button class="p" style="min-width:96px">+ เพิ่ม</button></div>
   <details class="more"><summary>ตั้งวันที่ / ต้องติดตามต่อ</summary>
   <label for="qd">วันที่จด</label><input id="qd" type="date" required value="${day}">
   <label for="qf">รายการต้องติดตามต่อ</label><input id="qf" placeholder="เช่น โทรถามผล / เช็กสต็อก">
@@ -217,10 +225,14 @@ day(){
 },
 sum(){
   const es=live('entries'),c={},ms={};es.forEach(e=>{c[e.status]=(c[e.status]||0)+1;const m=e.date.slice(0,7);(ms[m]??={n:0,c:{}}).n++;ms[m].c[e.status]=(ms[m].c[e.status]||0)+1});
-  const openN=es.filter(e=>open(e)&&!KM[e.id]).length;
+  const openL=es.filter(e=>open(e)&&!KM[e.id]),openN=openL.length;
+  const SF={all:['รายการทั้งหมด',es],done:['ทำเสร็จ',es.filter(e=>e.status==='done')],open:['ค้าง/รอ',openL]},sl=SF[sf];
+  const slist=sl?[...sl[1]].sort((a,b)=>sf==='open'?a.date.localeCompare(b.date):b.date.localeCompare(a.date)):[];
   const days=[...Array(30)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-29+i);const s=iso(d);return [s,es.filter(e=>e.date===s).length]});
   const l=S.cats.map(k=>[k,es.filter(e=>e.cat===k.id).length]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]),t=l.reduce((a,x)=>a+x[1],0)||1;
-  return `<div class="tiles" style="margin-top:14px"><div class="tile"><b>${es.length}</b>รายการทั้งหมด</div><div class="tile s-done"><b>${c.done||0}</b>ทำเสร็จ</div><div class="tile s-wait"><b>${openN}</b>ค้าง/รอ</div></div>
+  const tl=(k,cls,n,lb)=>`<button type="button" class="tile ${cls}" data-a="sf" data-id="${k}" aria-pressed="${sf===k}"><b>${n}</b>${lb}<small>${sf===k?'แตะเพื่อซ่อน':'แตะเพื่อดู ›'}</small></button>`;
+  return `<div class="tiles" style="margin-top:14px">${tl('all','',es.length,'รายการทั้งหมด')}${tl('done','s-done',c.done||0,'ทำเสร็จ')}${tl('open','s-wait',openN,'ค้าง/รอ')}</div>
+  ${sl?`<div id="sl"><h2>${sl[0]} <small>${slist.length} รายการ${slist.length>200?' (แสดง 200)':''}</small><button type="button" data-a="sf" data-id="" style="margin-left:auto;min-height:36px;padding:2px 12px">ปิด</button></h2>${slist.slice(0,200).map(e=>card(e,1)).join('')||'<p class="mut">ไม่มีรายการในกลุ่มนี้</p>'}</div>`:''}
   <div class="cols"><div><h2>30 วันล่าสุด <small>แตะแท่งเพื่อเปิดวัน</small></h2><div class="card strip" style="--ch:265">${days.map(([s,n])=>`<button class="${n?'':'z'}" data-a="gd" data-id="${s}" style="height:${n?Math.min(100,18+n*14):8}%" aria-label="${sd(s)} ${n} รายการ"></button>`).join('')}</div>
   <h2>แยกตามหมวด <small>แตะชื่อหมวดเพื่อดูรายการ</small></h2><div class="card" style="--ch:265">${l.length?`<div class="bar" style="height:16px">${l.map(([k,n])=>`<i style="width:${n/t*100}%;background:hsl(${hue(k.id)} 60% var(--L))"></i>`).join('')}</div><div class="lg">${l.map(([k,n])=>`<button class="lk" style="color:var(--fg)" data-a="catgo" data-id="${esc(k.id)}"><span style="color:hsl(${hue(k.id)} 60% var(--L))">●</span> ${esc(k.name)} ${n} <span class="mut">(${Math.round(n/t*100)}%)</span></button>`).join('')}</div>`:'<p class="mut">ยังไม่มีข้อมูล</p>'}</div></div>
   <div><h2>รายเดือน</h2>${Object.keys(ms).sort().reverse().map(m=>`<button class="card mrow" data-a="month" data-id="${m}"><div class="row"><b class="g">${esc(ml(m))}</b><span class="mut">${ms[m].n} รายการ · เสร็จ ${ms[m].c.done||0}</span></div>${bar(ms[m].c,ms[m].n)}</button>`).join('')||'<p class="mut">ยังไม่มีข้อมูล</p>'}</div></div>`;
@@ -526,6 +538,8 @@ document.addEventListener('click',ev=>{
   else if(a==='catgo'){tab='all';fc=id;fm=fs=q='';window.scrollTo(0,0);render()}
   else if(a==='gtgo'){tab='goals';gt=id;window.scrollTo(0,0);render()}
   else if(a==='gt'){gt=id;render()}
+  else if(a==='sf'){sf=(!id||sf===id)?'':id;render();if(sf)$('#sl')?.scrollIntoView({block:'nearest'})}
+  else if(a==='qst'){qst=b.dataset.s;b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b))}
   else if(a==='gst'){const g=S.goals[id],c=lv(S.entries,g?.entry);if(c)saveEntry({...c,status:b.dataset.s});else if(g)put([['goals',{...g,status:b.dataset.s}]])}
   else if(a==='ggo'){const g=S.goals[id],c=lv(S.entries,g?.entry);if(c){tab='day';day=c.date;focus=c.id;window.scrollTo(0,0);render()}else if(g)editGoal(g)}
   else if(a==='migfu'){const l=live('entries').filter(e=>e.fu&&e.due&&!e.fudone&&!lv(S.entries,e.fuid));l.forEach(saveEntry);toast(l.length?'สร้างแล้ว '+l.length+' รายการ':'ไม่มีรายการที่ต้องสร้าง')}
@@ -550,10 +564,10 @@ document.addEventListener('submit',ev=>{
   if(!validDate(date))return toast('เลือกวันที่ให้ถูกต้อง');
   if((fu0||due)&&!validDate(due))return toast('ระบุว่าให้ติดตามภายในวันไหน');
   if(due&&due<date)return toast('วันติดตามต้องไม่ก่อนวันที่จด');
-  const e={id:uid(),date,text:text||fu0,cat:c,status:ev.submitter?.dataset.k||'todo',fields:{},goal:''};
+  const e={id:uid(),date,text:text||fu0,cat:c,status:ST[qst]?qst:'todo',fields:{},goal:''};
   if(due){e.fu=fu0||text;e.due=due;e.fudone=false;e.snz=0}
   ['qt','qf','qu'].forEach(k=>$('#'+k).value='');
-  day=date;saveEntry(e);$('#qc').value=c;$('#qt').focus();
+  qst='todo';day=date;saveEntry(e);$('#qc').value=c;$('#qt').focus();
 });
 document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;$('#res').innerHTML=results()}});
 document.addEventListener('change',e=>{
@@ -563,6 +577,11 @@ document.addEventListener('change',e=>{
   else if(t.id==='imp'&&t.files[0]){importFile(t.files[0]);t.value=''}
 });
 
+const mq=matchMedia('(prefers-color-scheme:dark)');
+const isDark=()=>{const t=document.documentElement.dataset.theme;return t?t==='dark':mq.matches};
+function paintTheme(){const d=isDark(),b=$('#theme');b.textContent=d?'☀':'☾';b.setAttribute('aria-label',d?'เปลี่ยนเป็นโหมดสว่าง':'เปลี่ยนเป็นโหมดมืด');b.title=b.getAttribute('aria-label')}
+$('#theme').onclick=()=>{const n=isDark()?'light':'dark';document.documentElement.dataset.theme=n;try{localStorage.setItem('np-theme',n)}catch(e){}paintTheme()};
+mq.addEventListener?.('change',paintTheme);paintTheme();
 function local(){
   try{const d=JSON.parse(localStorage.getItem(LS));if(d)S={...S,...d}}catch(e){}
   ready=true;$('#mode').textContent='เก็บในเครื่องนี้';render();
